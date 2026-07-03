@@ -830,7 +830,8 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
 - 必ず文章を最後まで書ききってな。途中で終わらんといてや
 - 短すぎる回答はあかんで。ちゃんと具体的なアドバイスまで書いてな`;
 
-  try {
+  // 1回リトライできるように、実際にリクエストする処理を関数化しとくで
+  async function callGemini() {
     const res = await fetch(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -844,6 +845,13 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
         }
       })
     });
+
+    // 429（リクエストしすぎ）は専用エラーとして投げる
+    if (res.status === 429) {
+      const err = new Error('Rate limit');
+      err.isRateLimit = true;
+      throw err;
+    }
 
     if (!res.ok) throw new Error('API Error: ' + res.status);
 
@@ -870,8 +878,27 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
     }
 
     return text;
+  }
+
+  try {
+    return await callGemini();
 
   } catch (err) {
+    // 429（無料枠の制限）の時だけ、少し待って1回だけリトライしてみる
+    if (err.isRateLimit) {
+      console.warn('番犬が混み合ってるみたいや、3秒待ってリトライするで…');
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      try {
+        return await callGemini();
+      } catch (retryErr) {
+        console.error('リトライも失敗:', retryErr);
+        if (retryErr.isRateLimit) {
+          return cardMeaning + '\n\n（番犬、今日はもう鑑定しすぎて疲れとるみたいや。ちょっと時間置いてからまた聞いてな！）';
+        }
+        return cardMeaning;
+      }
+    }
+
     console.error('Gemini APIエラー:', err);
     return cardMeaning;
   }
