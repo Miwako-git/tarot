@@ -893,7 +893,7 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
       } catch (retryErr) {
         console.error('リトライも失敗:', retryErr);
         if (retryErr.isRateLimit) {
-          return cardMeaning + '\n\n（番犬、今日はもう鑑定しすぎて疲れとるみたいや。ちょっと時間置いてからまた聞いてな！）';
+          return 'AI鑑定の無料枠を使い切ってもうたみたいや。ちょっと時間置いてからまた聞いてな！';
         }
         return cardMeaning;
       }
