@@ -714,27 +714,40 @@ function randomSample(arr, n) {
 // JS：UI操作
 // ================================================================
 
+// 【現在の状態を覚えとく変数】
+// GASでいうグローバル変数と同じ考え方。
+// 「今どっちのモードが選ばれとるか」をこの変数で覚えとく。
 let currentMode = 1; // 1枚引き or 3枚引き
 
-// モードタブの切り替え
-// DOM要素をまとめて取得（先に全部定義するで！）
-const modeTabs       = document.querySelectorAll('.mode-tab');
-const questionInput  = document.getElementById('question');
-const resultArea     = document.getElementById('result-area');
-const cardsWrapper   = document.getElementById('cards-wrapper');
-const resultQuestion = document.getElementById('result-question');
-const themeSelect    = document.getElementById('theme-select');
-const drawBtn        = document.getElementById('draw-btn');
-const againBtn       = document.getElementById('again-btn');
+// 【DOM要素をまとめて取得】
+// document.getElementById('id名') → HTML内の <div id="id名"> を取ってくる命令。
+// document.querySelectorAll('.クラス名') → 同じクラス名の要素を全部まとめて取ってくる。
+// 使うDOM要素は最初にまとめて変数にしとくと、後でコードが読みやすくなるで。
+const modeTabs       = document.querySelectorAll('.mode-tab');   // 「1枚引き」「3枚引き」の2つのボタン
+const questionInput  = document.getElementById('question');       // 質問を入力する欄
+const resultArea     = document.getElementById('result-area');    // 結果を表示するエリア全体
+const cardsWrapper   = document.getElementById('cards-wrapper');  // カードを並べる箱
+const resultQuestion = document.getElementById('result-question');// 「📝質問文」を表示する場所
+const themeSelect    = document.getElementById('theme-select');   // 3枚引きのテーマ選択プルダウン
+const drawBtn        = document.getElementById('draw-btn');       // 「カードを引く」ボタン
+const againBtn       = document.getElementById('again-btn');      // 「もう一度引く」ボタン
 
-// モードタブの切り替え
+// 【モードタブの切り替え処理】
+// forEach() → 配列（っぽいもの）の中身を1個ずつ順番に処理するループ。
+// GASの for (var i=0; i<arr.length; i++) と同じことができる、もっと簡単な書き方やで。
 modeTabs.forEach(tab => {
+  // addEventListener('click', 関数) → 「クリックされたらこの関数を実行してな」という予約。
+  // GASにはない考え方で、ブラウザ上のボタンやフォームは「イベント」で動くのが基本やねん。
   tab.addEventListener('click', () => {
+    // 一旦全部のタブから「active」（選択中）クラスを外して、
     modeTabs.forEach(t => t.classList.remove('active'));
+    // クリックされたタブだけに「active」クラスをつける。
     tab.classList.add('active');
+    // data-mode="1" や data-mode="3" の値を数字として取り出して覚えとく。
+    // parseInt() は文字列を整数に変換する関数（GASのNumber()に近い）。
     currentMode = parseInt(tab.dataset.mode);
 
-    // 3枚引きのときだけテーマ選択を表示
+    // 3枚引きのときだけテーマ選択（過去・現在・未来 等）を表示する
     if (currentMode === 3) {
       themeSelect.classList.add('visible');
     } else {
@@ -743,11 +756,16 @@ modeTabs.forEach(tab => {
   });
 });
 
-// カードを引くボタン
+// ================================================================
+// 【カードを引くボタンの処理】
+// ここが一番大事な部分やで！
+// 1枚引きか3枚引きかで処理を分けて、カードを表示させとる。
+// ================================================================
 drawBtn.addEventListener('click', () => {
+  // .trim() → 文字列の前後の余計な空白を取り除く（GASのTrim()と同じ）
   const question = questionInput.value.trim();
 
-  // 質問の表示
+  // 質問が入力されとったら「📝質問文」を表示、空なら非表示にする
   if (question) {
     resultQuestion.textContent = '📝 ' + question;
     resultQuestion.style.display = 'block';
@@ -756,61 +774,101 @@ drawBtn.addEventListener('click', () => {
     resultQuestion.style.display = 'none';
   }
 
-  // カードをクリア
+  // 前回のカード表示を一旦クリアする（innerHTML = '' で中身を空にする）
   cardsWrapper.innerHTML = '';
 
   if (currentMode === 1) {
-    // 1枚引き
-    const card = randomChoice(tarotCards);
-    const isReversed = Math.random() < 0.5;
-    const el = createCardEl(card, isReversed);
-    cardsWrapper.appendChild(el);
-    fillCardReading(el, card, isReversed, question);
-  } else {
-    // 3枚引き：カードは全部先に表示して、AI鑑定は1枚ずつ順番に呼ぶ（同時リクエストを避けるため）
-    const theme = themeSelect.value;
-    const labels = theme.split('/');
-    const cards = randomSample(tarotCards, 3);
-    const cardData = [];
+    // ---- 1枚引きの場合 ----
+    const card = randomChoice(tarotCards);      // 78枚からランダムに1枚選ぶ
+    const isReversed = Math.random() < 0.5;     // 50%の確率で逆位置にする
+    const el = createCardEl(card, isReversed);  // カードのHTML要素を作る
+    cardsWrapper.appendChild(el);               // 画面に貼り付ける
 
+    // 【非同期処理の重要ポイント】
+    // fillCardReading は async function（後で説明）やから、
+    // ここで「await」せずに呼ぶと、AI鑑定の結果を待たずに次の行に進む。
+    // つまり「カードは先にパッと表示 → 鑑定文は後からゆっくり追加される」という動きになるで。
+    fillCardReading(el, card, isReversed, question);
+
+  } else {
+    // ---- 3枚引きの場合 ----
+    const theme = themeSelect.value;           // 例:"過去/現在/未来"
+    const labels = theme.split('/');           // "/"で分割して["過去","現在","未来"]という配列にする
+    const cards = randomSample(tarotCards, 3); // 重複なしで3枚選ぶ
+    const cardData = [];                       // 後で使うために、カード情報をここに貯めていく
+
+    // 3枚とも先にカードのHTML要素だけ作って画面に表示してしまう
+    // （AI鑑定はまだ呼ばない。次のステップでまとめて処理する）
     cards.forEach((card, i) => {
       const isReversed = Math.random() < 0.5;
       const el = createCardEl(card, isReversed, labels[i]);
       cardsWrapper.appendChild(el);
+      // 後で1枚ずつ処理するために、必要な情報をオブジェクトにしてまとめとく
       cardData.push({ el, card, isReversed, label: labels[i] });
     });
 
-    // 直列で1枚ずつAI鑑定を呼ぶ（Workerの同時リクエスト制限対策）
+    // 【なぜ直列（1枚ずつ順番）で呼ぶのか？】
+    // 3枚同時にAI鑑定をリクエストすると、Cloudflare Worker側で
+    // 「一気に来すぎて処理できひんで！」というエラー（503）が起きることがあった。
+    // なので、1枚が終わってから次の1枚…という「直列処理」にすることで安定させとる。
+    //
+    // (async () => { ... })() は「即時実行の非同期関数」という書き方。
+    // 「その場ですぐ実行する無名関数」を作って、中でawaitを使えるようにするテクニックやで。
     (async () => {
+      // for...of ループ：配列の中身を1個ずつ順番に取り出す書き方
       for (const d of cardData) {
+        // await をつけることで「このカードの鑑定が終わるまで次のカードに進まない」
+        // という「順番待ち」の動きになる。
         await fillCardReading(d.el, d.card, d.isReversed, question, d.label);
       }
     })();
   }
 
-  // 結果エリアを表示
+  // 結果エリア全体を表示する
   resultArea.style.display = 'block';
 
-  // スクロール
+  // scrollIntoView → 指定した要素が画面に見えるようにスクロールしてくれる命令
   resultArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
 // ================================================================
-// Gemini API設定（localStorage方式）
-// APIキーはブラウザのlocalStorageに保存。ソースには載らへんで！
+// 【Cloudflare Worker経由でGemini APIを呼ぶ仕組み】
 // ================================================================
-// Cloudflare Worker経由でGemini APIを呼ぶで！
-// APIキーはWorker側に隠れてるから、ここには書かんでOK！
+// 本来、AI（Gemini）を使うには「APIキー」という秘密の合言葉が必要やねん。
+// でも、そのAPIキーをこのHTMLに直接書いてしまうと、
+// サイトを見た人が「表示→ページのソースを表示」で丸見えになってまう！
+//
+// そこで「Cloudflare Worker」という中継サーバーを別に用意して、
+// APIキーはそっち側にだけ保管するようにしとる。
+//
+// 流れはこう：
+//   ① このHTML（ブラウザ側） → ② Cloudflare Worker → ③ Gemini API
+//                                    ↑
+//                          ここにAPIキーを隠しとく！
+//
+// なので、ここに書いてあるのは「Workerの住所（URL）」だけ。
+// APIキーはどこにも書かれてへんから安全やで。
 const WORKER_URL = 'https://tarot-api.m-mkt-202303.workers.dev/';
 
 // ================================================================
-// Gemini APIに鑑定文を生成してもらう関数
+// 【Gemini APIに鑑定文を作ってもらう関数】
 // ================================================================
+// 【async function とは？】
+// 関数の前に「async」をつけると、その関数の中で「await」が使えるようになる。
+// 「await」は「この処理が終わるまで待ってから次に進む」という意味やで。
+//
+// なぜ必要か？
+// Gemini APIに「これ考えて〜」とお願いしてから答えが返ってくるまで、
+// 数秒くらいのタイムラグがある。その間ずっと画面が固まってたら困るから、
+// 「待ってる間は他の処理もできる」ようにするための仕組みが async/await やねん。
+// GASでいうと、UrlFetchApp.fetch() を呼んでレスポンスが返るのを待つイメージに近い。
 async function generateReading(card, isReversed, question, label) {
   const position = isReversed ? '逆位置' : '正位置';
   const cardMeaning = isReversed ? card.reversed : card.upright;
 
-  // Geminiへのプロンプト
+  // 【テンプレートリテラル】
+  // バッククォート（`）で文字列を囲むと、${変数名} で中に変数を埋め込める。
+  // 複数行もそのまま書けるから、長いプロンプト（AIへの指示文）を作るのに便利。
   const prompt = `あなたはコテコテの関西弁を話すプロのタロット占い師です。
 以下の情報をもとに、質問者への鑑定メッセージを関西弁で書いてください。
 
@@ -830,49 +888,74 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
 - 必ず文章を最後まで書ききってな。途中で終わらんといてや
 - 短すぎる回答はあかんで。ちゃんと具体的なアドバイスまで書いてな`;
 
-  // 1回リトライできるように、実際にリクエストする処理を関数化しとくで
+  // 【関数の中に関数を作る（クロージャ）】
+  // callGemini という小さな関数をここで定義しとく。
+  // こうしておくと、後で「もう一回呼び出したい（リトライしたい）」時に
+  // 同じコードを2回書かんでも、callGemini() と呼ぶだけで済むようになるで。
   async function callGemini() {
+    // 【fetch とは？】
+    // ブラウザから外部のURLに「リクエスト」を送るための命令。
+    // GASでいう UrlFetchApp.fetch() とほぼ同じ役割や。
+    // ここではCloudflare Workerに「こんな内容で鑑定文作ってな」とPOSTで送っとる。
     const res = await fetch(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      // JSON.stringify() → JavaScriptのオブジェクトを文字列（JSON形式）に変換する
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.8,
-          maxOutputTokens: 2048,
+          temperature: 0.8,       // 回答のランダムさ（0に近いほど固い回答、1に近いほど自由な回答）
+          maxOutputTokens: 2048,  // 回答の長さの上限（トークン数）
           topP: 0.9,
-          thinkingConfig: { thinkingBudget: 0 }
+          thinkingConfig: { thinkingBudget: 0 } // Geminiの「考え込む時間」をゼロにして、回答を素早く返してもらう設定
         }
       })
     });
 
-    // 429（リクエストしすぎ）は専用エラーとして投げる
+    // 【エラーの種類ごとに分けて処理する】
+    // res.status には「サーバーからの返事の状態」が数字で入ってくる。
+    // 429 は「リクエストしすぎやで、ちょっと待ってな」という意味のエラー。
+    // Gemini APIの無料枠には「1分間に何回まで」という制限があって、それを超えると出るで。
     if (res.status === 429) {
+      // throw new Error(...) → 「ここでエラーが起きたで！」と意図的に発生させる命令。
+      // 独自のプロパティ（isRateLimit）をつけて、後でエラーの種類を見分けられるようにしとく。
       const err = new Error('Rate limit');
       err.isRateLimit = true;
       throw err;
     }
 
+    // res.ok は「通信が成功したかどうか」を true/false で教えてくれるプロパティ。
+    // falseやったら何かしらのエラーが起きとるということなので、エラーを投げる。
     if (!res.ok) throw new Error('API Error: ' + res.status);
 
+    // res.json() → 返ってきたレスポンスをJavaScriptのオブジェクトに変換する
     const data = await res.json();
-    console.log('Gemini response:', JSON.stringify(data));
+    console.log('Gemini response:', JSON.stringify(data)); // デバッグ用（ブラウザのコンソールで中身を確認できる）
+
+    // Geminiからの返事に candidates（回答の候補）が入ってへんかったらエラーとして扱う
     if (!data.candidates || !data.candidates[0]) {
       throw new Error('No candidates in response');
     }
     const candidate = data.candidates[0];
-    console.log('finishReason:', candidate.finishReason);
+    console.log('finishReason:', candidate.finishReason); // 回答がどう終わったかの理由（STOP・MAX_TOKENS等）
 
+    // 【オプショナルチェイニング（?.）】
+    // candidate.content?.parts は、もし content が存在せんかったらエラーにならず
+    // undefined を返してくれる書き方。GASにはない、JS独自の便利な機能やで。
     const parts = candidate.content?.parts || [];
+    // map() で全部のpartsからtextだけ取り出して、join('')で1本の文章につなげる
     const text = parts.map(p => p.text || '').join('');
 
     console.log('Generated text length:', text.length);
     console.log('Generated text:', text);
 
+    // 文章が空っぽやったらエラー扱いにする
     if (!text) {
       throw new Error('Empty response text');
     }
 
+    // finishReasonが「MAX_TOKENS」＝「長さの上限で強制的に打ち切られた」場合は、
+    // 一言添えて返す（本当は途中で切れとる可能性があるため）
     if (candidate.finishReason === 'MAX_TOKENS') {
       return text + '\n\nもう一度引いてみてな！';
     }
@@ -880,39 +963,59 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
     return text;
   }
 
+  // 【try...catch でエラーハンドリング】
+  // try の中で処理をやってみて、途中でエラーが起きたら catch の中に飛んでくる。
+  // GASの try...catch とほぼ同じ考え方やで。
   try {
     return await callGemini();
 
   } catch (err) {
-    // 429（無料枠の制限）の時だけ、少し待って1回だけリトライしてみる
+    // 【リトライ処理】
+    // err.isRateLimit が true（429エラー）やった場合だけ、
+    // 3秒待ってからもう一回だけチャレンジしてみる。
     if (err.isRateLimit) {
       console.warn('番犬が混み合ってるみたいや、3秒待ってリトライするで…');
+      // 【Promiseとsetatimeoutで「〇秒待つ」を作る】
+      // setTimeout(関数, ミリ秒) は「指定した時間が経ったら関数を実行する」命令。
+      // それをPromiseで包んで await することで、「3秒間、次の処理を止めて待つ」
+      // という動きを実現しとる。JSでは定番のテクニックやで。
       await new Promise(resolve => setTimeout(resolve, 3000));
       try {
-        return await callGemini();
+        return await callGemini(); // もう一回だけ呼んでみる
       } catch (retryErr) {
         console.error('リトライも失敗:', retryErr);
+        // リトライしても429やった＝ほんまに無料枠を使い切っとる、ということなので
+        // その旨をメッセージとして返す（固定の解説文は付けない）
         if (retryErr.isRateLimit) {
           return 'AI鑑定の無料枠を使い切ってもうたみたいや。ちょっと時間置いてからまた聞いてな！';
         }
+        // それ以外のエラーやったら、いつも通り固定の解説文にフォールバック（後退）する
         return cardMeaning;
       }
     }
 
+    // 429以外のエラーの場合は、固定の解説文をそのまま返す（アプリが完全に止まらないようにするため）
     console.error('Gemini APIエラー:', err);
     return cardMeaning;
   }
 }
 
 // ================================================================
-// カードのHTML要素を作る関数（AI鑑定つき）
+// 【カードのHTML要素を作る関数】
 // ================================================================
+// この関数は「見た目だけ先に作る」係。AI鑑定はまだ呼ばへん。
+// なぜ分けとるかというと、3枚引きの時にカードだけ先にパッと3枚表示させて、
+// 鑑定文は後から1枚ずつ追加していく、という演出にしたかったからやで。
 function createCardEl(card, isReversed, label) {
   const positionClass = isReversed ? 'position-reversed' : 'position-upright';
   const positionText  = isReversed ? '逆位置 🔄' : '正位置 ✨';
 
+  // document.createElement('div') → 新しい<div>要素をプログラムで作る命令
   const el = document.createElement('div');
   el.className = 'card';
+  // innerHTML に文字列（テンプレートリテラル）を代入すると、
+  // その中身がそのままHTMLとして描画される。
+  // 「鑑定中やで…」の部分は、後で generateReading の結果に書き換えられる仮の表示。
   el.innerHTML = `
     ${label ? `<div class="card-label">${label}</div>` : ''}
     <div class="card-suit">${card.suit} · ${card.number}</div>
@@ -923,17 +1026,28 @@ function createCardEl(card, isReversed, label) {
       <span class="ai-loading">✦ 鑑定中やで… ✦</span>
     </div>
   `;
-  return el;
+  return el; // 作ったHTML要素を呼び出し元に返す
 }
 
-// カードのAI鑑定文を後から流し込む関数（直列で呼ぶ用）
+// ================================================================
+// 【カードにAI鑑定文を後から流し込む関数】
+// ================================================================
+// createCardEl で作ったカード（el）を受け取って、
+// その中の「鑑定中やで…」の部分を、実際のAI鑑定文に書き換える係。
 async function fillCardReading(el, card, isReversed, question, label) {
+  // querySelector('.クラス名') → その要素の中から、指定したクラスを持つ子要素を1個探してくる
   const messageEl = el.querySelector('.card-message');
+  // ここでGemini APIの結果が返ってくるまで待つ（数秒かかることがある）
   const text = await generateReading(card, isReversed, question, label);
+  // textContent に代入すると、返ってきた文字列がそのままテキストとして表示される。
+  // （innerHTMLと違って、HTMLタグとして解釈されないので安全）
   messageEl.textContent = text;
 }
 
-// もう一度ボタン
+// 【もう一度ボタンの処理】
+// 「もう一度引く」ボタンが押されたら、
+// 「カードを引く」ボタン（drawBtn）を「プログラムからクリックしたことにする」ことで
+// 同じ処理をもう一回走らせている。drawBtn.click() は要素を強制的にクリックする命令やで。
 againBtn.addEventListener('click', () => {
   drawBtn.click();
 });
