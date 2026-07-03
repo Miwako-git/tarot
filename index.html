@@ -240,7 +240,7 @@
     padding: 28px 24px;
     animation: cardReveal 0.6s cubic-bezier(0.34,1.56,0.64,1) both;
     position: relative;
-    overflow: visible;
+    overflow: auto;
   }
 
   .card::before {
@@ -316,9 +316,9 @@
     font-size: 0.88rem;
     line-height: 1.8;
     color: var(--text);
-    word-break: normal;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    word-break: break-all;
+    white-space: normal;
+    overflow-wrap: break-word;
     border-top: 1px solid var(--border);
     padding-top: 14px;
     min-height: 80px;
@@ -744,12 +744,8 @@ modeTabs.forEach(tab => {
 });
 
 // カードを引くボタン
-drawBtn.addEventListener('click', async () => {
+drawBtn.addEventListener('click', () => {
   const question = questionInput.value.trim();
-
-  // 連打によるAPI多重送信を防ぐ
-  drawBtn.disabled = true;
-  drawBtn.textContent = '✦ 鑑定中やで… ✦';
 
   // 質問の表示
   if (question) {
@@ -763,28 +759,33 @@ drawBtn.addEventListener('click', async () => {
   // カードをクリア
   cardsWrapper.innerHTML = '';
 
-  const readings = [];
-
   if (currentMode === 1) {
     // 1枚引き
     const card = randomChoice(tarotCards);
     const isReversed = Math.random() < 0.5;
-    const cardEl = createCardEl(card, isReversed);
-    cardsWrapper.appendChild(cardEl);
-    readings.push({ cardEl, card, isReversed, question });
+    const el = createCardEl(card, isReversed);
+    cardsWrapper.appendChild(el);
+    fillCardReading(el, card, isReversed, question);
   } else {
-    // 3枚引き
+    // 3枚引き：カードは全部先に表示して、AI鑑定は1枚ずつ順番に呼ぶ（同時リクエストを避けるため）
     const theme = themeSelect.value;
     const labels = theme.split('/');
     const cards = randomSample(tarotCards, 3);
+    const cardData = [];
 
     cards.forEach((card, i) => {
       const isReversed = Math.random() < 0.5;
-      const label = labels[i];
-      const cardEl = createCardEl(card, isReversed, label);
-      cardsWrapper.appendChild(cardEl);
-      readings.push({ cardEl, card, isReversed, question, label });
+      const el = createCardEl(card, isReversed, labels[i]);
+      cardsWrapper.appendChild(el);
+      cardData.push({ el, card, isReversed, label: labels[i] });
     });
+
+    // 直列で1枚ずつAI鑑定を呼ぶ（Workerの同時リクエスト制限対策）
+    (async () => {
+      for (const d of cardData) {
+        await fillCardReading(d.el, d.card, d.isReversed, question, d.label);
+      }
+    })();
   }
 
   // 結果エリアを表示
@@ -792,22 +793,14 @@ drawBtn.addEventListener('click', async () => {
 
   // スクロール
   resultArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-  // 3枚引きでもAPIを同時に叩かず、1枚ずつ順番に鑑定する
-  try {
-    for (const reading of readings) {
-      await renderReadingIntoCard(reading.cardEl, reading.card, reading.isReversed, reading.question, reading.label);
-    }
-  } finally {
-    drawBtn.disabled = false;
-    drawBtn.textContent = '✦ カードを引く ✦';
-  }
 });
 
 // ================================================================
-// Gemini API設定（Cloudflare Worker方式）
-// APIキーはWorker側で管理するため、HTMLソースには載せない
+// Gemini API設定（localStorage方式）
+// APIキーはブラウザのlocalStorageに保存。ソースには載らへんで！
 // ================================================================
+// Cloudflare Worker経由でGemini APIを呼ぶで！
+// APIキーはWorker側に隠れてるから、ここには書かんでOK！
 const WORKER_URL = 'https://tarot-api.m-mkt-202303.workers.dev/';
 
 // ================================================================
@@ -838,17 +831,13 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
 - 短すぎる回答はあかんで。ちゃんと具体的なアドバイスまで書いてな`;
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45000);
-
     const res = await fetch(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.7,
+          temperature: 0.8,
           maxOutputTokens: 2048,
           topP: 0.9,
           thinkingConfig: { thinkingBudget: 0 }
@@ -856,25 +845,18 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
       })
     });
 
-    clearTimeout(timeoutId);
-
-    if (!res.ok) {
-      const errorText = await res.text().catch(() => '');
-      throw new Error(`API Error: ${res.status} ${errorText}`);
-    }
+    if (!res.ok) throw new Error('API Error: ' + res.status);
 
     const data = await res.json();
-    console.log('Gemini response:', data);
-
-    const candidate = data.candidates?.[0];
-    if (!candidate) {
+    console.log('Gemini response:', JSON.stringify(data));
+    if (!data.candidates || !data.candidates[0]) {
       throw new Error('No candidates in response');
     }
-
+    const candidate = data.candidates[0];
     console.log('finishReason:', candidate.finishReason);
 
     const parts = candidate.content?.parts || [];
-    const text = parts.map(p => p.text || '').join('').trim();
+    const text = parts.map(p => p.text || '').join('');
 
     console.log('Generated text length:', text.length);
     console.log('Generated text:', text);
@@ -883,12 +865,8 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
       throw new Error('Empty response text');
     }
 
-    if (candidate.finishReason && candidate.finishReason !== 'STOP') {
-      console.warn('Gemini finishReason:', candidate.finishReason);
-    }
-
     if (candidate.finishReason === 'MAX_TOKENS') {
-      return text + '\n\n※鑑定文が長くなって途中で止まった可能性があるで。もう一度引いてみてな。';
+      return text + '\n\nもう一度引いてみてな！';
     }
 
     return text;
@@ -900,7 +878,7 @@ ${question ? `【質問】${question}` : '【質問】今日の私へのメッ�
 }
 
 // ================================================================
-// カードのHTML要素を作る関数
+// カードのHTML要素を作る関数（AI鑑定つき）
 // ================================================================
 function createCardEl(card, isReversed, label) {
   const positionClass = isReversed ? 'position-reversed' : 'position-upright';
@@ -918,21 +896,14 @@ function createCardEl(card, isReversed, label) {
       <span class="ai-loading">✦ 鑑定中やで… ✦</span>
     </div>
   `;
-
   return el;
 }
 
-// Gemini APIで鑑定文を生成して、指定カードに表示する
-async function renderReadingIntoCard(cardEl, card, isReversed, question, label) {
-  const messageEl = cardEl.querySelector('.card-message');
-
-  try {
-    const text = await generateReading(card, isReversed, question, label);
-    messageEl.textContent = text;
-  } catch (err) {
-    console.error('表示エラー:', err);
-    messageEl.textContent = isReversed ? card.reversed : card.upright;
-  }
+// カードのAI鑑定文を後から流し込む関数（直列で呼ぶ用）
+async function fillCardReading(el, card, isReversed, question, label) {
+  const messageEl = el.querySelector('.card-message');
+  const text = await generateReading(card, isReversed, question, label);
+  messageEl.textContent = text;
 }
 
 // もう一度ボタン
