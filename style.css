@@ -1,0 +1,452 @@
+/* ================================================================
+   🃏 タロット占いアプリ スタイルシート
+   ================================================================
+   【CSSの基本】
+   セレクタ { プロパティ: 値; } の形で「どこを・どう飾るか」を書く。
+   例： .card { color: red; } → class="card" の文字を赤にする
+
+   【このファイルの構成】
+   1. フォント読み込み
+   2. CSS変数（カラーパレット）… 色は全部ここで一元管理！
+   3. リセット・ベース
+   4. 各パーツのスタイル（上から画面の並び順）
+   ================================================================ */
+
+/* ===== 1. Google Fonts（Webフォント読み込み） =====
+   Cinzel      → タイトル用のオシャレな欧文セリフ体
+   Noto Sans JP → 本文用の読みやすい日本語ゴシック体 */
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Sans+JP:wght@300;400;500&display=swap');
+
+/* ===== 2. CSS変数（カラーパレット） =====
+   【CSS変数とは？】
+   --名前: 値; で定義して、var(--名前) で使い回せる仕組み。
+   色を変えたくなったら「ここだけ」直せば全部に反映される。
+   GASでいう定数（const）をCSSでやるイメージやで。 */
+:root {
+  /* --- 背景系 --- */
+  --bg:            #a899c8;  /* ページ全体の背景（くすみパステル紫） */
+  --bg-card:       #3d2d5c;  /* カード・フォームの背景（濃い紫） */
+
+  /* --- 文字色系 --- */
+  /* 【重要】背景の明暗で文字色を使い分けるのがコントラストのコツ！
+     明るい背景（--bg）の上     → 濃い文字（--text-on-light）
+     濃い背景（--bg-card）の上  → 明るい文字（--text-on-dark） */
+  --text-on-light: #3d2d5c;  /* 明るい背景用の濃い文字 */
+  --text-on-dark:  #f5f0ff;  /* 濃い背景用の明るい文字（鑑定文など） */
+  --text-sub-dark: #e8dcff;  /* 濃い背景用のサブ文字（スート表記など） */
+  --text-label:    #b8a8d8;  /* フォームのラベル・プレースホルダー */
+  --text-question: #4a3670;  /* 結果画面の質問表示 */
+
+  /* --- アクセント系 --- */
+  --accent:        #c89cff;  /* 薄紫（カード名・フォーカス枠） */
+  --tab:           #a899c8;  /* モードタブの枠線・文字 */
+  --border:        rgba(200, 156, 255, 0.2);  /* 枠線（半透明紫） */
+  --glow:          rgba(200, 156, 255, 0.15); /* ほんのり光る背景 */
+
+  /* --- 状態表示 --- */
+  --upright:       #90e0b0;  /* 正位置バッジ（緑） */
+  --reversed:      #ffb347;  /* 逆位置バッジ（オレンジ） */
+
+  /* --- ボタン --- */
+  --btn-grad-from: #6b2fa0;  /* 占うボタンのグラデ開始色 */
+  --btn-grad-to:   #9b4dca;  /* 占うボタンのグラデ終了色 */
+}
+
+/* ===== 3. リセット・ベース =====
+   【box-sizing: border-box とは？】
+   paddingやborderを含めて width を計算する設定。
+   これがないとサイズ計算がややこしくなるから、ほぼ全サイトで使われる定番や。 */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-on-dark);
+  font-family: 'Noto Sans JP', sans-serif;
+  font-weight: 300;
+  min-height: 100vh;   /* vh = 画面の高さの% → 100vh で画面いっぱい */
+  overflow-x: hidden;  /* 横スクロールを禁止 */
+}
+
+/* ===== 背景のグラデーション装飾 =====
+   【::before擬似要素】
+   HTMLに書かんでも、CSSだけで「飾り用の透明な層」を追加できる。
+   position: fixed で画面に固定して、radial-gradient でぼんやり光る円を2つ置いとる。 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;  /* top/right/bottom/left を全部 0 にする短縮形 */
+  background:
+    radial-gradient(ellipse at 20% 20%, rgba(100, 50, 180, 0.15) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 80%, rgba(60, 20, 120, 0.2) 0%, transparent 60%);
+  pointer-events: none;  /* クリックを透過させる（飾りやから操作の邪魔をせんように） */
+  z-index: 0;
+}
+
+/* ===== レイアウト ===== */
+.container {
+  position: relative;
+  z-index: 1;          /* 背景装飾より手前に置く */
+  max-width: 680px;    /* 広い画面でも読みやすい幅に制限 */
+  margin: 0 auto;      /* 左右 auto で中央寄せ（定番テクニック） */
+  padding: 48px 24px 80px;
+}
+
+/* ===== タイトル ===== */
+header {
+  text-align: center;
+  margin-bottom: 48px;
+}
+
+.title-en {
+  font-family: 'Cinzel', serif;
+  /* 【clamp(最小, 推奨, 最大)】画面幅に応じて文字サイズが伸び縮みする便利関数 */
+  font-size: clamp(1.8rem, 5vw, 2.8rem);
+  font-weight: 700;
+  letter-spacing: 0.15em;  /* 文字の間隔を広げて高級感を出す */
+  color: var(--text-on-light);
+  text-shadow: 0 0 40px rgba(61, 45, 92, 0.4);
+  display: block;
+}
+
+.title-jp {
+  font-size: 0.8rem;
+  letter-spacing: 0.4em;
+  color: var(--text-on-light);
+  margin-top: 6px;
+  display: block;
+}
+
+.divider {
+  width: 120px;
+  height: 1px;
+  /* 中央から両端に向かって消えていくグラデーション線 */
+  background: linear-gradient(90deg, transparent, var(--border), transparent);
+  margin: 20px auto 0;
+}
+
+/* ===== フォームエリア ===== */
+.form-area {
+  background: rgba(61, 45, 92, 0.9);  /* --bg-card の半透明版 */
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 32px;
+  margin-bottom: 32px;
+  backdrop-filter: blur(10px);  /* 背景をぼかす（すりガラス効果） */
+}
+
+.form-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.2em;
+  color: var(--text-label);
+  text-transform: uppercase;  /* 英字を大文字にする */
+  margin-bottom: 10px;
+  display: block;
+}
+
+.question-input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.15);  /* 少し暗くして入力欄をわかりやすく */
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 18px;
+  color: var(--text-on-dark);
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 0.95rem;
+  outline: none;  /* ブラウザ標準の青い枠を消す（代わりに:focusで自前の枠を出す） */
+  transition: border-color 0.3s, box-shadow 0.3s;  /* 色の変化をなめらかに */
+  margin-bottom: 24px;
+}
+
+/* 【::placeholder】入力欄の薄いヒント文字のスタイル */
+.question-input::placeholder { color: var(--text-label); }
+
+/* 【:focus】入力欄をクリック（選択）した時のスタイル */
+.question-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--glow);
+}
+
+/* ===== モード選択タブ（1枚引き / 3枚引き） ===== */
+.mode-tabs {
+  display: flex;  /* 子要素を横並びにする */
+  gap: 8px;       /* 子要素の間隔 */
+  margin-bottom: 20px;
+}
+
+.mode-tab {
+  flex: 1;  /* 兄弟要素で幅を等分する */
+  padding: 10px;
+  background: transparent;
+  border: 1px solid var(--tab);
+  border-radius: 10px;
+  color: var(--tab);
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 0.85rem;
+  cursor: pointer;  /* マウスを乗せたら指マークにする */
+  transition: all 0.2s;
+  letter-spacing: 0.05em;
+}
+
+/* 選択中のタブ（JSで active クラスをつけ外しして切り替える） */
+.mode-tab.active {
+  background: var(--glow);
+  border-color: var(--tab);
+  color: var(--tab);
+}
+
+/* ===== テーマ選択プルダウン（3枚引きの時だけ表示） ===== */
+.theme-select {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.15);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 18px;
+  color: var(--text-on-dark);
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 0.9rem;
+  outline: none;
+  cursor: pointer;
+  margin-bottom: 4px;
+  appearance: none;  /* ブラウザ標準の▼マークを消して、下のSVGで自前の▼を出す */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238a7aa0' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  display: none;  /* 普段は非表示。JSで .visible をつけたら表示される */
+}
+
+.theme-select.visible { display: block; }
+.theme-select option { background: var(--bg-card); }
+
+/* ===== 占うボタン ===== */
+.draw-btn {
+  width: 100%;
+  margin-top: 24px;
+  padding: 16px;
+  background: linear-gradient(135deg, var(--btn-grad-from), var(--btn-grad-to));
+  border: none;
+  border-radius: 14px;
+  color: #fff;
+  font-family: 'Cinzel', serif;
+  font-size: 1rem;
+  letter-spacing: 0.15em;
+  cursor: pointer;
+  transition: all 0.3s;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ボタンの上に重ねる「ツヤ」の層（ホバー時にふわっと光る） */
+.draw-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+/* 【:hover】マウスを乗せた時。ちょっと浮き上がって影がつく */
+.draw-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px rgba(155, 77, 202, 0.4);
+}
+
+.draw-btn:hover::after { opacity: 1; }
+
+/* 【:active】クリックした瞬間。浮きを戻して「押した感」を出す */
+.draw-btn:active { transform: translateY(0); }
+
+/* ===== 結果エリア ===== */
+#result-area { display: none; }  /* 最初は非表示。カードを引いたらJSで表示 */
+
+.result-question {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-question);
+  letter-spacing: 0.1em;
+  margin-bottom: 24px;
+}
+
+/* ===== カード ===== */
+.cards-wrapper {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;  /* 画面が狭かったら折り返して縦に並ぶ */
+}
+
+.card {
+  flex: 1;
+  min-width: 280px;
+  max-width: 100%;
+  height: auto;  /* 中身（鑑定文の長さ）に合わせて自動で伸びる */
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px 24px;
+  /* カードが下からふわっと現れるアニメーション（下の@keyframes参照） */
+  animation: cardReveal 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  position: relative;
+  overflow: auto;
+}
+
+/* カードの中央がほんのり光る装飾 */
+.card::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle at center, var(--glow) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+/* 【@keyframes】アニメーションの設計図。from（開始）→ to（終了）の変化を定義する */
+@keyframes cardReveal {
+  from { opacity: 0; transform: translateY(30px) rotateX(10deg) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0)    rotateX(0deg)  scale(1); }
+}
+
+/* 【:nth-child(n)】n番目の要素だけにスタイルを当てる。
+   2枚目・3枚目のカードは少し遅れて登場させて、順番にめくれる演出にしとる */
+.card:nth-child(2) { animation-delay: 0.15s; }
+.card:nth-child(3) { animation-delay: 0.30s; }
+
+.card-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.25em;
+  color: var(--text-sub-dark);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+.card-suit {
+  font-size: 0.75rem;
+  color: var(--text-sub-dark);
+  margin-bottom: 6px;
+}
+
+.card-emoji {
+  font-size: 2rem;
+  margin-bottom: 8px;
+  display: block;
+  /* 【filter: drop-shadow】絵文字の形に沿って光る影をつける */
+  filter: drop-shadow(0 0 12px rgba(200, 156, 255, 0.5));
+}
+
+.card-name {
+  font-family: 'Cinzel', serif;
+  font-size: 1.1rem;
+  color: var(--accent);
+  margin-bottom: 10px;
+  line-height: 1.3;
+}
+
+/* ===== 正位置・逆位置バッジ ===== */
+.card-position {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 3px 10px;
+  border-radius: 20px;  /* 角を丸くしてバッジ（錠剤）っぽく */
+  margin-bottom: 16px;
+  letter-spacing: 0.1em;
+}
+
+.position-upright {
+  background: rgba(144, 224, 176, 0.1);
+  color: var(--upright);
+  border: 1px solid rgba(144, 224, 176, 0.3);
+}
+
+.position-reversed {
+  background: rgba(255, 179, 71, 0.1);
+  color: var(--reversed);
+  border: 1px solid rgba(255, 179, 71, 0.3);
+}
+
+/* ===== 鑑定文 ===== */
+.card-message {
+  font-size: 0.88rem;
+  line-height: 1.8;  /* 行間を広めにして読みやすく */
+  color: var(--text-on-dark);
+  word-break: break-all;      /* 長い単語でも枠の端で折り返す */
+  white-space: normal;        /* 自動で折り返す（nowrapだと横に突き抜ける） */
+  overflow-wrap: break-word;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  min-height: 80px;
+  display: block;
+  width: 100%;
+}
+
+/* AI鑑定モードの時の追加スタイル（左に紫のラインが入る） */
+.card-message.ai-mode {
+  border-left: 3px solid var(--accent);
+  background: rgba(200, 156, 255, 0.05);
+  font-size: 0.92rem;
+  line-height: 1.9;
+  padding-left: 14px;
+}
+
+/* 「鑑定中やで…」のふわふわ点滅アニメーション */
+.ai-loading {
+  text-align: center;
+  padding: 20px;
+  color: var(--accent);
+  font-size: 0.9rem;
+  letter-spacing: 0.1em;
+  animation: pulse 1.5s ease-in-out infinite;  /* infinite = 無限ループ */
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50%      { opacity: 1; }
+}
+
+/* ===== もう一度ボタン ===== */
+.again-btn {
+  display: block;
+  margin: 32px auto 0;
+  padding: 12px 32px;
+  background: transparent;
+  border: 1px solid var(--text-on-light);
+  border-radius: 30px;
+  color: var(--text-on-light);
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 0.85rem;
+  cursor: pointer;
+  letter-spacing: 0.15em;
+  transition: all 0.3s;
+}
+
+.again-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--glow);
+}
+
+/* ===== フッター ===== */
+footer {
+  text-align: center;
+  margin-top: 60px;
+  font-size: 0.7rem;
+  color: var(--text-on-light);
+  letter-spacing: 0.2em;
+  opacity: 1;
+}
+
+/* ===== レスポンシブ（スマホ対応） =====
+   【@media (max-width: 480px)】
+   画面幅が480px以下（＝スマホ）の時だけ、中のスタイルを上書きする仕組み */
+@media (max-width: 480px) {
+  .container { padding: 32px 16px 60px; }
+  .form-area { padding: 24px 20px; }
+  .cards-wrapper { flex-direction: column; align-items: center; }  /* カードを縦積みに */
+  .card { min-width: unset; width: 100%; max-width: 100%; }
+  .mode-tab { font-size: 0.8rem; padding: 9px 6px; }  /* タブの文字を少し小さく */
+}
