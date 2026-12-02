@@ -291,7 +291,7 @@ header {
   /* カードが下からふわっと現れるアニメーション（下の@keyframes参照） */
   animation: cardReveal 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   position: relative;
-  overflow: auto;
+  overflow: hidden;
 }
 
 /* カードの中央がほんのり光る装飾 */
